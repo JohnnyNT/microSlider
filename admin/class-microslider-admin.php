@@ -1,294 +1,353 @@
 <?php
-
 /**
  * The admin-specific functionality of the plugin.
+ *
+ * @package Microslider
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Settings > microSlider.
  */
 class Microslider_Admin {
 
+	/**
+	 * Plugin slug.
+	 *
+	 * @var string
+	 */
 	private $plugin_name;
+
+	/**
+	 * Plugin version.
+	 *
+	 * @var string
+	 */
 	private $version;
 
+	/**
+	 * Hook suffix of the settings screen.
+	 *
+	 * @var string
+	 */
+	private $hook_suffix = '';
 
+	/**
+	 * Constructor.
+	 *
+	 * @param string $plugin_name Plugin slug.
+	 * @param string $version     Plugin version.
+	 */
 	public function __construct( $plugin_name, $version ) {
-
 		$this->plugin_name = $plugin_name;
-		$this->version = $version;
-
+		$this->version     = $version;
 	}
 
+	/**
+	 * Adds Settings > microSlider.
+	 */
+	public function microslider_admin_menu() {
+		$this->hook_suffix = (string) add_options_page(
+			__( 'microSlider Settings', 'microslider' ),
+			'microSlider',
+			'manage_options',
+			'microslider',
+			array( $this, 'microslider_options' )
+		);
 
-	public function enqueue_styles() {
-
-		wp_enqueue_style( $this->plugin_name, plugin_dir_url( __FILE__ ) . 'css/microslider-admin.css', array(), $this->version, 'all' );
-
-	}
-
-	public function enqueue_scripts() {
-
-		wp_enqueue_script( $this->plugin_name, plugin_dir_url( __FILE__ ) . 'js/microslider-admin.js', array( 'jquery' ), $this->version, false );
-
-	}
-	
-	public function microslider_options()
-	{
-		
-		$alert  = '';
-	
-		if ( !current_user_can('manage_options') ) {
-			wp_die( __('You do not have sufficient permissions to access this page!', 'microslider') );
+		if ( $this->hook_suffix ) {
+			add_action( 'load-' . $this->hook_suffix, array( $this, 'handle_actions' ) );
 		}
-		
-		$microslider_widths = array('100','75','50','45','40','35','33','25','20','15','10');
-		
-		/* Saving slider options */
+	}
 
-		if(isset($_POST['microslider_edit_id'])){
+	/**
+	 * Adds a Settings link on the Plugins screen.
+	 *
+	 * @param string[] $links Existing links.
+	 * @return string[]
+	 */
+	public function action_links( $links ) {
+		$settings = sprintf(
+			'<a href="%s">%s</a>',
+			esc_url( $this->page_url() ),
+			esc_html__( 'Settings', 'microslider' )
+		);
 
-			$microslider_being_edited = intval($_POST['microslider_edit_id']);
-		
-			if(isset($_POST['submit_microslider_data']) && check_admin_referer('microslider-admin-nonce') ) {
-				
+		array_unshift( $links, $settings );
 
-				$microslider_images = sanitize_text_field($_POST['microslider_images']);
+		return $links;
+	}
 
-				if($microslider_images == ""){
+	/**
+	 * Loads the styles and scripts, on the microSlider settings screen only.
+	 *
+	 * @param string $hook Hook suffix of the current admin screen.
+	 */
+	public function enqueue_assets( $hook ) {
+		if ( ! $this->hook_suffix || $hook !== $this->hook_suffix ) {
+			return;
+		}
 
-					$alert = __('Please select images for this slider!', 'microslider');
+		wp_enqueue_media();
 
-				} else {
+		wp_enqueue_style( 'microslider-admin', plugin_dir_url( __FILE__ ) . 'css/microslider-admin.css', array( 'dashicons' ), $this->version );
+		wp_enqueue_script( 'microslider-admin', plugin_dir_url( __FILE__ ) . 'js/microslider-admin.js', array( 'jquery', 'jquery-ui-sortable' ), $this->version, true );
 
-					/* Images saanitization/validation*/
+		wp_localize_script(
+			'microslider-admin',
+			'microsliderAdmin',
+			array(
+				'frameTitle'    => __( 'Add Images to Slider', 'microslider' ),
+				'frameButton'   => __( 'Add to slider', 'microslider' ),
+				'removeImage'   => __( 'Remove image', 'microslider' ),
+				'confirmDelete' => __( 'Delete this slider? Its shortcodes and blocks will stop showing it. Images stay in the Media Library.', 'microslider' ),
+				'copied'        => __( 'Copied!', 'microslider' ),
+			)
+		);
+	}
 
-					$msi = array();
-					$microslider_images_raw = explode(',', $microslider_images);
+	/**
+	 * URL of the settings screen.
+	 *
+	 * @param array $args Extra query arguments.
+	 * @return string
+	 */
+	private function page_url( $args = array() ) {
+		return add_query_arg(
+			array_merge( array( 'page' => 'microslider' ), $args ),
+			admin_url( 'options-general.php' )
+		);
+	}
 
-					foreach($microslider_images_raw as $mir){
-						$msi[] = esc_url_raw($mir, array('http','https'));
-					}
-					
-					$microslider_images = implode(',', array_filter($msi));
+	/**
+	 * Sends the browser back to the settings screen after a form was handled,
+	 * so that a page refresh never repeats the action.
+	 *
+	 * @param int    $slider_id Slider to show.
+	 * @param string $message   Message code, see messages().
+	 */
+	private function redirect( $slider_id, $message ) {
+		$args = array( 'microslider_msg' => $message );
 
-					/* Validate autoplay and group number options */
-					
-					$microslider_auto = $_POST['microslider_auto'] === 0 ? 0 : intval(sanitize_text_field($_POST['microslider_auto']));
-					$microslider_group = $_POST['microslider_group'] === 0 ? 0 : intval(sanitize_text_field($_POST['microslider_group']));
+		if ( $slider_id ) {
+			$args['microslider_edit'] = absint( $slider_id );
+		}
 
-					/* Validate slider options */
-					
-					$microslider_fullscreen = isset($_POST['microslider_fullscreen']) && sanitize_text_field($_POST['microslider_fullscreen']) == 'yes' ? 'yes' : 'no';
-					$microslider_fade = isset($_POST['microslider_fade']) && sanitize_text_field($_POST['microslider_fade']) == 'yes' ? 'yes' : 'no';
-					$microslider_height = isset($_POST['microslider_height']) && sanitize_text_field($_POST['microslider_height']) == 'yes' ? 'yes' : 'no';
-					$microslider_dots = isset($_POST['microslider_dots']) && sanitize_text_field($_POST['microslider_dots']) == 'yes' ? 'yes' : 'no';
-					$microslider_arrows = isset($_POST['microslider_arrows']) && sanitize_text_field($_POST['microslider_arrows']) == 'yes' ? 'yes' : 'no';
+		wp_safe_redirect( $this->page_url( $args ) );
+		exit;
+	}
 
-					/* Validate width option  */
+	/**
+	 * Messages shown after an action.
+	 *
+	 * @return array[] code => array( text, notice type ).
+	 */
+	private function messages() {
+		return array(
+			'saved'     => array( __( 'Successfully saved!', 'microslider' ), 'success' ),
+			'created'   => array( __( 'Slider created. It starts with demo images: replace them with your own.', 'microslider' ), 'success' ),
+			'deleted'   => array( __( 'Successfully deleted!', 'microslider' ), 'success' ),
+			'no_images' => array( __( 'Please select images for this slider!', 'microslider' ), 'error' ),
+			'no_name'   => array( __( 'Please enter the name of the new slider!', 'microslider' ), 'error' ),
+			'not_found' => array( __( 'Slider with that ID does not exist!', 'microslider' ), 'error' ),
+		);
+	}
 
-					$microslider_width = in_array(intval($_POST['microslider_width']), $microslider_widths) ? sanitize_text_field($_POST['microslider_width']) : '100';
+	/**
+	 * Handles the forms of the settings screen. Runs before any output.
+	 */
+	public function handle_actions() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
 
-					$microslider_options = array(
-						'microslider_images' => $microslider_images,
-						'microslider_auto' => $microslider_auto, 
-						'microslider_fullscreen' => $microslider_fullscreen, 
-						'microslider_fade' => $microslider_fade, 
-						'microslider_height' => $microslider_height, 
-						'microslider_dots' => $microslider_dots, 
-						'microslider_arrows' => $microslider_arrows, 
-						'microslider_group' => $microslider_group,
-						'microslider_width' => $microslider_width,
-					);
+		if ( isset( $_POST['submit_new_slider'] ) ) {
+			check_admin_referer( 'microslider-new-nonce' );
+			$this->handle_new();
+		}
 
+		if ( isset( $_POST['delete_microslider'] ) ) {
+			check_admin_referer( 'microslider-delete-nonce' );
+			$this->handle_delete();
+		}
 
-					if(isset($microslider_being_edited) && $this->microslider_check_id($microslider_being_edited)){ //check if active slider empty or non-existent
+		if ( isset( $_POST['submit_microslider_data'] ) ) {
+			check_admin_referer( 'microslider-admin-nonce' );
+			$this->handle_save();
+		}
+	}
 
-						update_option('microslider_slide_'. $microslider_being_edited, $microslider_options);
-						$alert = __('Successfully saved!', 'microslider');
+	/**
+	 * Creates a slider.
+	 */
+	private function handle_new() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified in handle_actions().
+		$name = isset( $_POST['microslider_new'] ) ? sanitize_text_field( wp_unslash( $_POST['microslider_new'] ) ) : '';
 
-					}
-					else{
-						$alert = __('Error happened!', 'microslider');
-					}
+		if ( '' === $name ) {
+			$this->redirect( $this->current_slider_id(), 'no_name' );
+		}
 
-				}
-				
+		$this->redirect( Microslider_Sliders::create( $name ), 'created' );
+	}
+
+	/**
+	 * Deletes a slider.
+	 */
+	private function handle_delete() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Verified in handle_actions().
+		$id = isset( $_POST['microslider_edit_id'] ) ? absint( wp_unslash( $_POST['microslider_edit_id'] ) ) : 0;
+
+		if ( ! Microslider_Sliders::delete( $id ) ) {
+			$this->redirect( 0, 'not_found' );
+		}
+
+		$this->redirect( 0, 'deleted' );
+	}
+
+	/**
+	 * Saves the settings of a slider.
+	 */
+	private function handle_save() {
+		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified in handle_actions().
+		$id = isset( $_POST['microslider_edit_id'] ) ? absint( wp_unslash( $_POST['microslider_edit_id'] ) ) : 0;
+
+		if ( ! Microslider_Sliders::exists( $id ) ) {
+			$this->redirect( 0, 'not_found' );
+		}
+
+		$posted_ids  = $this->posted_list( 'microslider_image_id' );
+		$posted_urls = $this->posted_list( 'microslider_image_url' );
+
+		$urls = array();
+		$ids  = array();
+
+		foreach ( $posted_urls as $index => $url ) {
+			$image_id = isset( $posted_ids[ $index ] ) ? absint( $posted_ids[ $index ] ) : 0;
+
+			if ( $image_id && wp_attachment_is_image( $image_id ) ) {
+				$url = wp_get_attachment_url( $image_id );
+			} else {
+				$image_id = 0;
+				$url      = esc_url_raw( $url, array( 'http', 'https' ) );
 			}
-		}
 
-		/* Adding new slider */
-
-		if(isset($_POST['submit_new_slider']) && check_admin_referer('microslider-new-nonce') ) {
-			
-			$new_name = sanitize_text_field($_POST['microslider_new']);
-
-			if($new_name == ""){
-				$alert = __('Please enter the name of the new slider!', 'microslider');
-			} 
-			else {
-
-				$existing_ids = get_option('microslider_ids');
-				$next_id = $this->microslider_next_id();
-				$new_slider = array('slider_id' => $next_id,'slider_name' => $new_name);
-				$existing_ids[] = $new_slider;
-
-				update_option('microslider_ids', $existing_ids);
-
-				$new_microslider = array(
-					'microslider_images' => plugins_url( 'admin/images/demo/demo-1.jpg', dirname(__FILE__) ) .','. plugins_url( 'admin/images/demo/demo-2.jpg', dirname(__FILE__) ), 
-					'microslider_auto' => 1500,
-					'microslider_fullscreen' => 'yes',
-					'microslider_fade' => 'yes',
-					'microslider_height' => 'yes',
-					'microslider_dots' => 'yes',
-					'microslider_arrows' => 'yes',
-					'microslider_group' => 0,
-					'microslider_width' => 100,
-				);
-
-				add_option('microslider_slide_'. $next_id, $new_microslider);
-
-				$alert = __('Successfully saved!', 'microslider');
-	
-			}
-			
-		}
-		
-		/* Deleting slider */
-
-		if(isset($_POST['delete_microslider']) && check_admin_referer('microslider-admin-nonce')){
-			
-			$id_for_deletion = sanitize_text_field(intval($_POST['microslider_edit_id']));
-
-			if($id_for_deletion == ""){
-				$alert = __('Nothing selected for deletion!', 'microslider');
-			}
-			elseif(!$this->microslider_check_id($id_for_deletion)){
-				$alert = __('Slider with that ID does not exist!', 'microslider');
-			}
-			else {
-
-				if($this->microslider_delete($id_for_deletion)){
-					$alert = __('Successfully deleted!', 'microslider');
-				}
-				else{
-					$alert = __('Error deleting slider!', 'microslider');
-				}
-				
+			if ( ! $url ) {
+				continue;
 			}
 
+			// The list is stored comma-separated, as it always was.
+			$urls[] = str_replace( ',', '%2C', $url );
+			$ids[]  = $image_id;
 		}
 
-		$microslider_ids = get_option('microslider_ids');
-
-		if(!isset($_GET['microslider_edit']) || intval($_GET['microslider_edit']) == 0 || !$this->microslider_check_id(intval($_GET['microslider_edit']))){ //check if active slider empty or non-existent
-			$active_slider = $this->microslider_min_id();
-		}
-		else{
-			$active_slider = intval($_GET['microslider_edit']);
+		if ( ! $urls ) {
+			$this->redirect( $id, 'no_images' );
 		}
 
-		if(function_exists( 'wp_enqueue_media' )){
-			wp_enqueue_media();
+		$settings = array(
+			'microslider_images'    => implode( ',', $urls ),
+			'microslider_image_ids' => implode( ',', $ids ),
+			'microslider_auto'      => isset( $_POST['microslider_auto'] ) ? absint( wp_unslash( $_POST['microslider_auto'] ) ) : 0,
+			'microslider_group'     => isset( $_POST['microslider_group'] ) ? absint( wp_unslash( $_POST['microslider_group'] ) ) : 0,
+			'microslider_width'     => isset( $_POST['microslider_width'] ) ? absint( wp_unslash( $_POST['microslider_width'] ) ) : 100,
+			'microslider_align'     => isset( $_POST['microslider_align'] ) ? sanitize_key( wp_unslash( $_POST['microslider_align'] ) ) : 'left',
+		);
+
+		foreach ( array( 'fullscreen', 'fade', 'height', 'dots', 'arrows' ) as $flag ) {
+			$key              = 'microslider_' . $flag;
+			$settings[ $key ] = ( isset( $_POST[ $key ] ) && 'yes' === sanitize_key( wp_unslash( $_POST[ $key ] ) ) ) ? 'yes' : 'no';
 		}
-	
-		$microslider_options = get_option('microslider_slide_'. $active_slider);
-		$microslider_slider_images = explode(',', $microslider_options['microslider_images']);
-		
-		require_once 'partials/microslider-admin-display.php';
-	}
-	
-	
-	public function microslider_admin_menu()
-	{
-		$microslider_admin_menu = add_options_page('microSlider Settings', 'microSlider', 'manage_options', 'microslider', array($this, 'microslider_options'));
+
+		Microslider_Sliders::save( $id, $settings );
+
+		$name = isset( $_POST['microslider_name'] ) ? sanitize_text_field( wp_unslash( $_POST['microslider_name'] ) ) : '';
+
+		if ( '' !== $name ) {
+			Microslider_Sliders::rename( $id, $name );
+		}
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+		$this->redirect( $id, 'saved' );
 	}
 
-	/* Gives next largest available ID for insertion */
+	/**
+	 * Reads a posted list (name[]) as plain strings. The caller sanitizes each value for its use.
+	 *
+	 * @param string $key Field name.
+	 * @return string[]
+	 */
+	private function posted_list( $key ) {
+		$list = array();
 
-	private function microslider_next_id()
-	{
-		$existing_ids = get_option('microslider_ids');
-		$solo_ids = array();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce verified in handle_actions(); values are sanitized in handle_save().
+		$raw = isset( $_POST[ $key ] ) && is_array( $_POST[ $key ] ) ? wp_unslash( $_POST[ $key ] ) : array();
 
-		foreach($existing_ids as $id){
-			$solo_ids[] = $id['slider_id'];
+		foreach ( $raw as $index => $value ) {
+			$list[ $index ] = is_scalar( $value ) ? (string) $value : '';
 		}
 
-		$largest = max($solo_ids);
-		$next_largest = $largest + 1;
-
-		return $next_largest;
+		return $list;
 	}
 
-	/* Gives the lowest existing ID */
+	/**
+	 * The slider being edited: the one in the URL, or the first one.
+	 *
+	 * @return int Slider ID, or 0 when there are no sliders.
+	 */
+	private function current_slider_id() {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only selects which slider to display.
+		$requested = isset( $_GET['microslider_edit'] ) ? absint( wp_unslash( $_GET['microslider_edit'] ) ) : 0;
 
-	private function microslider_min_id()
-	{
-		$existing_ids = get_option('microslider_ids');
-		$solo_ids = array();
-
-		foreach($existing_ids as $id){
-			$solo_ids[] = $id['slider_id'];
+		if ( $requested && Microslider_Sliders::exists( $requested ) ) {
+			return $requested;
 		}
 
-		return min($solo_ids);
+		return Microslider_Sliders::first_id();
 	}
 
-	/* Deletes selected slider */
-
-	private function microslider_delete($del)
-	{
-		$existing_ids = get_option('microslider_ids');
-		$new_ids = array();
-
-		foreach($existing_ids as $ei){
-
-			if($ei['slider_id'] == $del){
-				unset($ei['slider_id']);
-				unset($ei['slider_name']);
-			}
-			$new_ids[] = $ei;
+	/**
+	 * Prints the settings screen.
+	 */
+	public function microslider_options() {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have sufficient permissions to access this page!', 'microslider' ) );
 		}
-		$new_ids = array_filter($new_ids);
-		
-		if(update_option('microslider_ids', $new_ids) && delete_option('microslider_slide_' . $del)){
-			return true;
+
+		$microslider_list     = Microslider_Sliders::get_list();
+		$microslider_active   = $this->current_slider_id();
+		$microslider_settings = $microslider_active ? Microslider_Sliders::get( $microslider_active ) : false;
+		$microslider_images   = $microslider_settings ? Microslider_Sliders::get_images( $microslider_settings ) : array();
+		$microslider_name     = $microslider_active ? (string) Microslider_Sliders::get_name( $microslider_active ) : '';
+		$microslider_notice   = false;
+		$microslider_messages = $this->messages();
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only selects which message to display.
+		$microslider_code = isset( $_GET['microslider_msg'] ) ? sanitize_key( wp_unslash( $_GET['microslider_msg'] ) ) : '';
+
+		if ( isset( $microslider_messages[ $microslider_code ] ) ) {
+			$microslider_notice = $microslider_messages[ $microslider_code ];
 		}
-		else{
-			return false;
+
+		$microslider_links = array();
+
+		foreach ( $microslider_list as $microslider_item ) {
+			$microslider_links[ $microslider_item['slider_id'] ] = $this->page_url( array( 'microslider_edit' => $microslider_item['slider_id'] ) );
 		}
-		
+
+		require plugin_dir_path( __FILE__ ) . 'partials/microslider-admin-display.php';
 	}
 
-	/* Check if slider exists */
-
-	public function microslider_check_id($id)
-	{
-		$existing_ids = get_option('microslider_ids');
-		$check = false;
-
-		foreach($existing_ids as $ei){
-			if($ei['slider_id'] == $id){
-				$check = 1;
-			}
-		}
-		
-		return $check;
+	/**
+	 * Whether a slider exists. Kept for code written against versions up to 1.0.6.
+	 *
+	 * @param int $id Slider ID.
+	 * @return bool
+	 */
+	public function microslider_check_id( $id ) {
+		return Microslider_Sliders::exists( $id );
 	}
-
-	/* Get slider name based on ID */
-
-	private function microslider_get_name($id)
-	{
-		$existing_ids = get_option('microslider_ids');
-		$slider_name = false;
-
-		foreach($existing_ids as $ei){
-			if($ei['slider_id'] == $id){
-				$slider_name = $ei['slider_name'];
-			}
-		}
-		
-		return $slider_name;
-	} 
-
-	  
 }

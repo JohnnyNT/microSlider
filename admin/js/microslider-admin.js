@@ -1,96 +1,125 @@
-(function ($, root, undefined) {
-	
-	$(function () {
-		
-		'use strict';
-			
-		//slider images upload
-		
-        $('#microslider_upload').click(function(e) {
-			
-            e.preventDefault();
+/**
+ * microSlider settings screen.
+ */
+( function ( $ ) {
+	'use strict';
 
-			var all_slides = $('.microslider_urls').val();
-			
-            var custom_uploader = wp.media({
-                title: 'Add Images to Slider',
-                button: {
-                    text: 'Upload Slider Images'
-                },
-                multiple: 'add'  // Set this to true to allow multiple files to be selected
-            })
-            .on('select', function() {
-				
-				var attachment = custom_uploader.state().get('selection').toJSON();
-				
-				var singles = '';
-				var i;
-				var close_icon = $('#close_icon').val();
-				
-				for (i = 0; i < attachment.length; i++) { 
-					singles += attachment[i].url + ",";
-					$('#microslider_sliders_preview').append('<div class="microslider_upload"><img src="'+ attachment[i].url +'" class="microslider_upload_image" style="margin:5px;" /><img class="microslider_image_close" src="'+ close_icon +'" /></div>');
-				}
-				
-				if($('.microslider_urls').val() != ''){
-					$('.microslider_urls').val($('.microslider_urls').val() + ',' + singles.slice(0, - 1));
-				}
-				else{
-					$('.microslider_urls').val(singles.slice(0, - 1));
-				}
-            })
-            .open();
-        });
-		
-		//remove slider image
-	
-		$(document).on({
-			mouseenter: function () {
-				$(this).find('.microslider_image_close').show();
-			},
-			mouseleave: function () {
-				$(this).find('.microslider_image_close').hide();
+	$( function () {
+		var l10n = window.microsliderAdmin || {};
+		var $preview = $( '#microslider_sliders_preview' );
+		var frame;
+
+		// One image tile: thumbnail, hidden fields that are saved, remove button.
+		function addTile( id, url, thumb ) {
+			var $tile = $( '<li class="microslider_upload"></li>' );
+
+			$( '<img class="microslider_upload_image" alt="" />' ).attr( 'src', thumb || url ).appendTo( $tile );
+			$( '<input type="hidden" name="microslider_image_id[]" />' ).val( id || 0 ).appendTo( $tile );
+			$( '<input type="hidden" name="microslider_image_url[]" />' ).val( url ).appendTo( $tile );
+			$( '<button type="button" class="microslider_image_remove"><span class="dashicons dashicons-no-alt" aria-hidden="true"></span></button>' )
+				.attr( 'aria-label', l10n.removeImage || 'Remove image' )
+				.appendTo( $tile );
+
+			$preview.append( $tile );
+		}
+
+		// Add images from the Media Library.
+		$( '#microslider_upload' ).on( 'click', function ( e ) {
+			e.preventDefault();
+
+			if ( ! frame ) {
+				frame = wp.media( {
+					title: l10n.frameTitle || 'Add Images to Slider',
+					button: { text: l10n.frameButton || 'Add to slider' },
+					library: { type: 'image' },
+					multiple: 'add'
+				} );
+
+				frame.on( 'select', function () {
+					frame.state().get( 'selection' ).each( function ( attachment ) {
+						var data = attachment.toJSON();
+						var thumb = data.sizes && data.sizes.medium ? data.sizes.medium.url : data.url;
+
+						addTile( data.id, data.url, thumb );
+					} );
+				} );
 			}
-		}, '.microslider_upload');
-		
-		$(document).on('click', '.microslider_image_close', function() {
-			
-			$(this).parent('.microslider_upload').hide();
-			var all_slides = $('.microslider_urls').val();
-			
-			var slides_array = all_slides.split(",");
-			var index_for_removal = slides_array.indexOf($(this).parent('.microslider_upload').children('.microslider_upload_image').attr("src"));
-			
-			if (index_for_removal > -1) {
-				slides_array.splice(index_for_removal, 1);
+
+			frame.open();
+		} );
+
+		// Remove an image.
+		$preview.on( 'click', '.microslider_image_remove', function () {
+			var $tile = $( this ).closest( '.microslider_upload' );
+			var $next = $tile.next().length ? $tile.next() : $tile.prev();
+
+			$tile.remove();
+
+			if ( $next.length ) {
+				$next.find( '.microslider_image_remove' ).trigger( 'focus' );
+			} else {
+				$( '#microslider_upload' ).trigger( 'focus' );
 			}
-			
-			all_slides = slides_array.join();
-			$('.microslider_urls').val(all_slides);
-		});
-		
-		//close add new dialog
+		} );
 
-		$('#microslider_add_new_button').on('click', function () {
-			$('#microslider_add_new_form').show('medium');
-			$('#microslider_add_new_button').hide();
-		});
-		
-		$('#microslider_clipboard').on('click', function () {
-			var copyText = document.getElementById("");
-			$('#microslider_shortcode_field').select();      
-			document.execCommand("copy");
+		// Drag to reorder. The order of the tiles is the order that is saved.
+		if ( $.fn.sortable && $preview.length ) {
+			$preview.sortable( {
+				items: '> .microslider_upload',
+				placeholder: 'microslider_upload microslider_upload_placeholder',
+				forcePlaceholderSize: true,
+				tolerance: 'pointer',
+				cursor: 'move'
+			} );
+		}
 
-		});
+		// "Add new slider" form.
+		$( '#microslider_add_new_button' ).on( 'click', function () {
+			$( '#microslider_add_new_form' ).addClass( 'microslider_add_new_open' );
+			$( this ).attr( 'aria-expanded', 'true' ).hide();
+			$( '#microslider_new' ).trigger( 'focus' );
+		} );
 
-		//tooltips
+		// Copy the shortcode.
+		$( '#microslider_clipboard' ).on( 'click', function () {
+			var field = document.getElementById( 'microslider_shortcode_field' );
+			var $status = $( '#microslider_clipboard_status' );
 
-			$(".microslider_tooltip_icon").hover(function () {
-				$(this).closest('.microslider_option_holder').find('.microslider_tooltip').show();
-			}, function () {
-				$(this).closest('.microslider_option_holder').find('.microslider_tooltip').hide();
-			});
+			function done() {
+				$status.text( l10n.copied || 'Copied!' );
+				window.setTimeout( function () {
+					$status.text( '' );
+				}, 2000 );
+			}
 
-	});
-	
-})(jQuery, this);
+			if ( ! field ) {
+				return;
+			}
+
+			if ( navigator.clipboard && navigator.clipboard.writeText ) {
+				navigator.clipboard.writeText( field.value ).then( done, function () {
+					field.select();
+				} );
+				return;
+			}
+
+			// Older browsers, and pages that are not served over HTTPS.
+			field.select();
+
+			try {
+				if ( document.execCommand( 'copy' ) ) {
+					done();
+				}
+			} catch ( err ) {
+				// The shortcode stays selected, so it can be copied by hand.
+			}
+		} );
+
+		// Ask before deleting a slider.
+		$( '#microslider_delete_form' ).on( 'submit', function ( e ) {
+			if ( ! window.confirm( l10n.confirmDelete || 'Delete this slider?' ) ) {
+				e.preventDefault();
+			}
+		} );
+	} );
+}( jQuery ) );

@@ -1,8 +1,16 @@
 <?php
+/**
+ * Register all actions and filters for the plugin.
+ *
+ * @package Microslider
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 /**
- * Register all actions and filters for the plugin
- *
+ * Collects hooks and registers them with WordPress in one go.
  */
 class Microslider_Loader {
 

@@ -1,175 +1,220 @@
-<?php if ( ! defined( 'ABSPATH' ) ) die('No permissions to access this page!'); ?>
-<div class="wrap">
+<?php
+/**
+ * Settings > microSlider.
+ *
+ * Variables are prepared in Microslider_Admin::microslider_options().
+ *
+ * @package Microslider
+ *
+ * @var array[]     $microslider_list     All sliders.
+ * @var string[]    $microslider_links    Slider ID => URL of its settings.
+ * @var int         $microslider_active   ID of the slider being edited, 0 when there are none.
+ * @var array|false $microslider_settings Settings of that slider.
+ * @var array[]     $microslider_images   Images of that slider.
+ * @var string      $microslider_name     Name of that slider.
+ * @var array|false $microslider_notice   array( text, type ) or false.
+ */
 
-	<h2><?php _e('microSlider Settings', 'microslider'); ?></h2>
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+?>
+<div class="wrap microslider_wrap">
 
-	<?php echo !$alert ? '' : '<div id="setting-error-settings_updated" class="updated settings-error"><p><strong>'. $alert .'</strong></p></div>'; ?>
+	<h1><?php esc_html_e( 'microSlider Settings', 'microslider' ); ?></h1>
 
-	<!-- Microslider left-hand area -->
+	<?php if ( $microslider_notice ) : ?>
+		<div class="notice notice-<?php echo esc_attr( $microslider_notice[1] ); ?> is-dismissible">
+			<p><strong><?php echo esc_html( $microslider_notice[0] ); ?></strong></p>
+		</div>
+	<?php endif; ?>
 
-	<div class="microslider_left">
-		<?php
-			if(isset($microslider_ids) && $microslider_ids != ''){
+	<div class="microslider_columns">
 
-				foreach($microslider_ids as $ms_id){
-					$menu_link_active = isset($active_slider) && $active_slider ==  $ms_id['slider_id'] ? 'msactive' : false;
-					echo '<a class="'. $menu_link_active .'" href="'. add_query_arg( 'microslider_edit', $ms_id['slider_id'] ) .'">'. $ms_id['slider_name'] .'</a>';
-				}
-			}
-		?>
-		<form action="" method="POST" class="microslider_add_new" id="microslider_add_new_form">
-			<?php wp_nonce_field('microslider-new-nonce'); ?>
-			Enter name of the new slider:<br />
-			<input type="text" name="microslider_new" />
-			<input type="submit" class="button-primary microslider_add_new" name="submit_new_slider" value="<?php _e('Add', 'microslider'); ?>" />
-		</form>
-		<a id="microslider_add_new_button" class="page-title-action microslider_add_new_button"><?php _e('Add new slider', 'microslider'); ?></a>
-	</div>
+		<!-- List of sliders -->
 
-	<!-- Microslider right-hand area -->	
+		<div class="microslider_left">
+			<?php if ( $microslider_list ) : ?>
+				<ul class="microslider_list">
+					<?php foreach ( $microslider_list as $microslider_item ) : ?>
+						<li>
+							<a
+								class="<?php echo $microslider_item['slider_id'] === $microslider_active ? 'msactive' : ''; ?>"
+								href="<?php echo esc_url( $microslider_links[ $microslider_item['slider_id'] ] ); ?>"
+								<?php echo $microslider_item['slider_id'] === $microslider_active ? 'aria-current="page"' : ''; ?>
+							><?php echo esc_html( $microslider_item['slider_name'] ); ?></a>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
 
-	<div class="microslider_right">
-		<div class="microslider_settings_section">
+			<form action="" method="post" class="microslider_add_new<?php echo $microslider_list ? '' : ' microslider_add_new_open'; ?>" id="microslider_add_new_form">
+				<?php wp_nonce_field( 'microslider-new-nonce' ); ?>
+				<label for="microslider_new"><?php esc_html_e( 'Enter name of the new slider:', 'microslider' ); ?></label>
+				<input type="text" name="microslider_new" id="microslider_new" class="regular-text" required />
+				<input type="submit" class="button button-primary" name="submit_new_slider" value="<?php esc_attr_e( 'Add', 'microslider' ); ?>" />
+			</form>
 
-			<p>Slider shortcode: </p>
-			<input type="text" class="microslider_shortcode_field" id="microslider_shortcode_field"  value='[microslider id="<?php echo $active_slider; ?>" name="<?php echo esc_attr($this->microslider_get_name($active_slider)); ?>"]' readonly /><button id="microslider_clipboard" class="page-title-action">Copy to clipboard</button>
+			<?php if ( $microslider_list ) : ?>
+				<button type="button" id="microslider_add_new_button" class="button microslider_add_new_button" aria-expanded="false" aria-controls="microslider_add_new_form">
+					<?php esc_html_e( 'Add new slider', 'microslider' ); ?>
+				</button>
+			<?php endif; ?>
+		</div>
 
-			<hr />
+		<!-- Settings of the selected slider -->
 
-			<form action="" method="POST" class="microslider_settings">
-				<?php wp_nonce_field('microslider-admin-nonce'); ?>
+		<div class="microslider_right">
 
-				<p><?php _e('Add or remove images from your slider', 'microslider'); ?>:<p>
+			<?php if ( ! $microslider_settings ) : ?>
 
-				<div id="microslider_sliders_preview">
-					<?php
-						if($microslider_options['microslider_images'] != ''){
+				<p class="microslider_empty"><?php esc_html_e( 'You have no sliders yet. Enter a name on the left to create your first one.', 'microslider' ); ?></p>
 
-							foreach($microslider_slider_images as $msimage){
-								echo '<div class="microslider_upload">';
-								echo	'<img class="microslider_upload_image" src="'. esc_attr($msimage) .'" />';
-								echo 	'<img class="microslider_image_close" src="'. esc_attr(plugins_url( 'images/close.png', dirname(__FILE__) )) .'" />';
-								echo '</div>';
-							}
-						}
-					?>
+			<?php else : ?>
+
+				<div class="microslider_shortcode">
+					<label for="microslider_shortcode_field"><?php esc_html_e( 'Slider shortcode:', 'microslider' ); ?></label>
+					<input type="text" class="microslider_shortcode_field code" id="microslider_shortcode_field" value="<?php echo esc_attr( '[microslider id="' . $microslider_active . '"]' ); ?>" readonly />
+					<button type="button" id="microslider_clipboard" class="button"><?php esc_html_e( 'Copy to clipboard', 'microslider' ); ?></button>
+					<span id="microslider_clipboard_status" class="microslider_clipboard_status" aria-live="polite"></span>
+					<p class="description"><?php esc_html_e( 'Paste the shortcode into a post or page, or add the microSlider block in the block editor.', 'microslider' ); ?></p>
 				</div>
-
-				<input class="microslider_urls" type="hidden" name="microslider_images" size="40" value="<?php echo esc_attr($microslider_options['microslider_images']); ?>">
-				<p><a href="#" id="microslider_upload" class="microslider_upload_button browser button button-hero"><?php _e('Add Images', 'microslider'); ?></a><p>
 
 				<hr />
-				
-				<div class="microslider_option_left_col">
-					<div class="microslider_option_holder">
-						<label class="microslider_label"><?php _e('Autoplay speed', 'microslider'); ?>:</label>
 
-						<div class="microslider_input_holder">
-							<input type="text" name="microslider_auto" value="<?php echo isset($microslider_options['microslider_auto']) ? esc_attr($microslider_options['microslider_auto']) : 0; ?>" />
-						</div>
+				<form action="" method="post" class="microslider_settings">
+					<?php wp_nonce_field( 'microslider-admin-nonce' ); ?>
+					<input type="hidden" name="microslider_edit_id" value="<?php echo esc_attr( $microslider_active ); ?>" />
 
-						<span class="dashicons dashicons-info microslider_tooltip_icon"></span>
-						<span class="microslider_tooltip"><?php _e('Set speed in miliseconds or set to 0 to turn it off', 'microslider'); ?></span>
-					</div>
-					
-					<div class="microslider_option_holder">
-						<label class="microslider_label"><?php _e('Adaptive height', 'microslider'); ?>:</label>
+					<h2><?php esc_html_e( 'Images', 'microslider' ); ?></h2>
+					<p class="description"><?php esc_html_e( 'Add or remove images from your slider. Drag images to change their order.', 'microslider' ); ?></p>
 
-						<div class="microslider_input_holder">
-							<input type="checkbox" name="microslider_height" value="yes" <?php checked( $microslider_options['microslider_height'] == 'yes', 1 ); ?>>
-						</div>
+					<ul id="microslider_sliders_preview" class="microslider_sliders_preview">
+						<?php foreach ( $microslider_images as $microslider_image ) : ?>
+							<?php
+							$microslider_thumb = $microslider_image['id'] ? wp_get_attachment_image_url( $microslider_image['id'], 'medium' ) : '';
+							$microslider_thumb = $microslider_thumb ? $microslider_thumb : $microslider_image['url'];
+							?>
+							<li class="microslider_upload">
+								<img class="microslider_upload_image" src="<?php echo esc_url( $microslider_thumb ); ?>" alt="" />
+								<input type="hidden" name="microslider_image_id[]" value="<?php echo esc_attr( $microslider_image['id'] ); ?>" />
+								<input type="hidden" name="microslider_image_url[]" value="<?php echo esc_url( $microslider_image['url'] ); ?>" />
+								<button type="button" class="microslider_image_remove" aria-label="<?php esc_attr_e( 'Remove image', 'microslider' ); ?>">
+									<span class="dashicons dashicons-no-alt" aria-hidden="true"></span>
+								</button>
+							</li>
+						<?php endforeach; ?>
+					</ul>
 
-						<span class="dashicons dashicons-info microslider_tooltip_icon"></span>
-						<span class="microslider_tooltip"><?php _e('If checked, slider container height will adapt to a height of each slide, otherwise height of slider container will be fixed to a height of the highest slide', 'microslider'); ?></span>
-					</div>
+					<p>
+						<button type="button" id="microslider_upload" class="button button-hero microslider_upload_button"><?php esc_html_e( 'Add Images', 'microslider' ); ?></button>
+					</p>
 
+					<hr />
 
-					<div class="microslider_option_holder">
-						<label class="microslider_label"><?php _e('Fullscreen button', 'microslider'); ?>:</label>
+					<h2><?php esc_html_e( 'Options', 'microslider' ); ?></h2>
 
-						<div class="microslider_input_holder">
-							<input type="checkbox" name="microslider_fullscreen" value="yes" <?php checked( $microslider_options['microslider_fullscreen'] == 'yes', 1 ); ?>>
-						</div>
-
-						<span class="dashicons dashicons-info microslider_tooltip_icon"></span>
-						<span class="microslider_tooltip"><?php _e('If checked, fullscreen button will be displayed', 'microslider'); ?></span>
-					</div>
-
-					<div class="microslider_option_holder">
-						<label class="microslider_label"><?php _e('Fade effect', 'microslider'); ?>:</label>
-
-						<div class="microslider_input_holder">
-							<input type="checkbox" name="microslider_fade" value="yes" <?php checked( $microslider_options['microslider_fade'] == 'yes', 1 ); ?>>
-						</div>
-
-						<span class="dashicons dashicons-info microslider_tooltip_icon"></span>
-						<span class="microslider_tooltip"><?php _e('Turn fade transition effect on or off', 'microslider'); ?></span>
-					</div>
-
-					<div class="microslider_option_holder">
-						<label class="microslider_label"><?php _e('Navigation dots', 'microslider'); ?>:</label>
-
-						<div class="microslider_input_holder">
-							<input type="checkbox" name="microslider_dots" value="yes" <?php checked( $microslider_options['microslider_dots'] == 'yes', 1 ); ?>>
-						</div>
-
-						<span class="dashicons dashicons-info microslider_tooltip_icon"></span>
-						<span class="microslider_tooltip"><?php _e('If checked, navigation dots on slider will be displayed', 'microslider'); ?></span>
-					</div>
-
-					<div class="microslider_option_holder">
-						<label class="microslider_label"><?php _e('Navigation arrows', 'microslider'); ?>:</label>
-
-						<div class="microslider_input_holder">
-							<input type="checkbox" name="microslider_arrows" value="yes" <?php checked( $microslider_options['microslider_arrows'] == 'yes', 1 ); ?>>
-						</div>
-
-						<span class="dashicons dashicons-info microslider_tooltip_icon"></span>
-						<span class="microslider_tooltip"><?php _e('If checked, left and right navigation arrow will be displayed', 'microslider'); ?></span>
-					</div>	
-
-					<div class="microslider_option_holder">
-						<label class="microslider_label"><?php _e('Group slides', 'microslider'); ?>:</label>
-
-						<div class="microslider_input_holder">
-							<input type="text" name="microslider_group" value="<?php echo isset($microslider_options['microslider_group']) ? esc_attr($microslider_options['microslider_group']) : 0; ?>" />
-						</div>
-
-						<span class="dashicons dashicons-info microslider_tooltip_icon"></span>
-						<span class="microslider_tooltip"><?php _e('Make group of 2 or more slides to move together. Set 0 to show one slide at a time, or 2 and more to show multiple slides grouped', 'microslider'); ?></span>
-					</div>
-					
-					<div class="microslider_option_holder">
-						<label class="microslider_label"><?php _e('Width of the single slider', 'microslider'); ?>:</label>
-
-						<div class="microslider_input_holder">
-							<select name="microslider_width">
-								<?php 
-									foreach($microslider_widths as $msw){
-										$selected = $microslider_options['microslider_width'] == $msw ? 'selected' : '';
-										echo '<option '. esc_attr($selected) . ' value="'. esc_attr($msw) .'">'. esc_attr($msw) .'% </option>';
-									}
+					<table class="form-table" role="presentation">
+						<tr>
+							<th scope="row"><label for="microslider_name"><?php esc_html_e( 'Slider name', 'microslider' ); ?></label></th>
+							<td>
+								<input type="text" class="regular-text" name="microslider_name" id="microslider_name" value="<?php echo esc_attr( $microslider_name ); ?>" />
+								<p class="description"><?php esc_html_e( 'Only used here, to tell your sliders apart.', 'microslider' ); ?></p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="microslider_auto"><?php esc_html_e( 'Autoplay speed', 'microslider' ); ?></label></th>
+							<td>
+								<input type="number" class="small-text" min="0" step="100" name="microslider_auto" id="microslider_auto" value="<?php echo esc_attr( $microslider_settings['microslider_auto'] ); ?>" />
+								<p class="description"><?php esc_html_e( 'Set speed in milliseconds or set to 0 to turn it off', 'microslider' ); ?></p>
+							</td>
+						</tr>
+						<?php
+						$microslider_checkboxes = array(
+							'microslider_height'     => array(
+								__( 'Adaptive height', 'microslider' ),
+								__( 'If checked, slider container height will adapt to a height of each slide, otherwise height of slider container will be fixed to a height of the highest slide', 'microslider' ),
+							),
+							'microslider_fullscreen' => array(
+								__( 'Fullscreen button', 'microslider' ),
+								__( 'If checked, fullscreen button will be displayed', 'microslider' ),
+							),
+							'microslider_fade'       => array(
+								__( 'Fade effect', 'microslider' ),
+								__( 'Turn fade transition effect on or off', 'microslider' ),
+							),
+							'microslider_dots'       => array(
+								__( 'Navigation dots', 'microslider' ),
+								__( 'If checked, navigation dots on slider will be displayed', 'microslider' ),
+							),
+							'microslider_arrows'     => array(
+								__( 'Navigation arrows', 'microslider' ),
+								__( 'If checked, left and right navigation arrow will be displayed', 'microslider' ),
+							),
+						);
+						?>
+						<?php foreach ( $microslider_checkboxes as $microslider_key => $microslider_texts ) : ?>
+							<tr>
+								<th scope="row"><?php echo esc_html( $microslider_texts[0] ); ?></th>
+								<td>
+									<label for="<?php echo esc_attr( $microslider_key ); ?>">
+										<input type="checkbox" name="<?php echo esc_attr( $microslider_key ); ?>" id="<?php echo esc_attr( $microslider_key ); ?>" value="yes" <?php checked( $microslider_settings[ $microslider_key ], 'yes' ); ?> />
+										<?php echo esc_html( $microslider_texts[1] ); ?>
+									</label>
+								</td>
+							</tr>
+						<?php endforeach; ?>
+						<tr>
+							<th scope="row"><label for="microslider_group"><?php esc_html_e( 'Group slides', 'microslider' ); ?></label></th>
+							<td>
+								<input type="number" class="small-text" min="0" max="50" step="1" name="microslider_group" id="microslider_group" value="<?php echo esc_attr( $microslider_settings['microslider_group'] ); ?>" />
+								<p class="description"><?php esc_html_e( 'Make group of 2 or more slides to move together. Set 0 to show one slide at a time, or 2 and more to show multiple slides grouped', 'microslider' ); ?></p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="microslider_width"><?php esc_html_e( 'Width of the single slider', 'microslider' ); ?></label></th>
+							<td>
+								<select name="microslider_width" id="microslider_width">
+									<?php foreach ( Microslider_Sliders::widths() as $microslider_width ) : ?>
+										<option value="<?php echo esc_attr( $microslider_width ); ?>" <?php selected( (int) $microslider_settings['microslider_width'], $microslider_width ); ?>><?php echo esc_html( $microslider_width . '%' ); ?></option>
+									<?php endforeach; ?>
+								</select>
+								<p class="description"><?php esc_html_e( 'Width of a single slider image', 'microslider' ); ?></p>
+							</td>
+						</tr>
+						<tr>
+							<th scope="row"><label for="microslider_align"><?php esc_html_e( 'Slide alignment', 'microslider' ); ?></label></th>
+							<td>
+								<?php
+								$microslider_alignments = array(
+									'left'   => __( 'Left', 'microslider' ),
+									'center' => __( 'Center', 'microslider' ),
+									'right'  => __( 'Right', 'microslider' ),
+								);
 								?>
-							</select>
-						</div>
+								<select name="microslider_align" id="microslider_align">
+									<?php foreach ( $microslider_alignments as $microslider_value => $microslider_label ) : ?>
+										<option value="<?php echo esc_attr( $microslider_value ); ?>" <?php selected( $microslider_settings['microslider_align'], $microslider_value ); ?>><?php echo esc_html( $microslider_label ); ?></option>
+									<?php endforeach; ?>
+								</select>
+								<p class="description"><?php esc_html_e( 'Where the selected slide sits when slides are narrower than the slider. Sliders made before version 1.0.7 use Right.', 'microslider' ); ?></p>
+							</td>
+						</tr>
+					</table>
 
-						<span class="dashicons dashicons-info microslider_tooltip_icon"></span>
-						<span class="microslider_tooltip"><?php _e('Width of a single slider image', 'microslider'); ?></span>
-					</div>
-				</div>
+					<p class="submit">
+						<input type="submit" class="button button-primary microslider_submit" name="submit_microslider_data" value="<?php esc_attr_e( 'Save changes', 'microslider' ); ?>" />
+					</p>
+				</form>
 
-				<div class="microslider_option_right_col">
-				</div>
+				<form action="" method="post" class="microslider_delete_form" id="microslider_delete_form">
+					<?php wp_nonce_field( 'microslider-delete-nonce' ); ?>
+					<input type="hidden" name="microslider_edit_id" value="<?php echo esc_attr( $microslider_active ); ?>" />
+					<input type="submit" class="button button-link-delete microslider_delete" name="delete_microslider" value="<?php esc_attr_e( 'Delete slider', 'microslider' ); ?>" />
+				</form>
 
-				<input type="hidden" name="microslider_edit_id" value="<?php echo esc_attr($active_slider); ?>" />
+			<?php endif; ?>
 
-				<p>
-					<input type="submit" class="button-primary microslider_submit" name="submit_microslider_data" value="<?php _e('Save changes', 'microslider'); ?>" />
-					<input type="submit" class="button-primary microslider_delete" name="delete_microslider" value="<?php _e('Delete slider', 'microslider'); ?>" />
-				</p>
-				
-				<?php echo '<input type="hidden" value="'. plugins_url( 'images/close.png', dirname(__FILE__) ) .'" id="close_icon" />'; ?>
-			</form>
+		</div>
 	</div>
 </div>
-

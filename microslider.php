@@ -1,49 +1,47 @@
 <?php
-
 /**
  * Plugin Name:       microSlider
  * Plugin URI:        https://dzoni.net/microslider
- * Description:       This is a simple WordPress slider plugin that you can use to add a single image slider to your website. It use minimal HTML/JS code and a simple markup that can easily be adapted to your website with CSS. Just place [microslider] and it's ready to go!
- * Version:           1.0.6
+ * Description:       Fast and simple image slider. Create as many sliders as you need and place them with the [microslider] shortcode or the microSlider block.
+ * Version:           1.0.7
+ * Requires at least: 7.0
+ * Requires PHP:      7.4
  * Author:            Nikola Tomic
  * Author URI:        https://dzoni.net/
- * License:           GPL-2.0+
- * License URI:       http://www.gnu.org/licenses/gpl-2.0.txt
+ * License:           GPLv3 or later
+ * License URI:       https://www.gnu.org/licenses/gpl-3.0.html
  * Text Domain:       microslider
  * Domain Path:       /languages
+ *
+ * @package Microslider
  */
-
 
 if ( ! defined( 'WPINC' ) ) {
 	die;
 }
 
-define( 'MICROSLIDER_VERSION', '1.0.6' );
+define( 'MICROSLIDER_VERSION', '1.0.7' );
+define( 'MICROSLIDER_FILE', __FILE__ );
 
-function activate_microslider() {
-	require_once plugin_dir_path( __FILE__ ) . 'includes/class-microslider-activator.php';
-	Microslider_Activator::activate();
-}
-
-function deactivate_microslider() {
-	require_once plugin_dir_path( __FILE__ ) . 'includes/class-microslider-deactivator.php';
-	Microslider_Deactivator::deactivate();
-}
-
-register_activation_hook( __FILE__, 'activate_microslider' );
-register_deactivation_hook( __FILE__, 'deactivate_microslider' );
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-microslider-sliders.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-microslider-activator.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/class-microslider.php';
 
 /**
- * The core plugin class that is used to define internationalization,
- * admin-specific hooks, and public-facing site hooks.
+ * Runs on plugin activation.
+ *
+ * @param bool $network_wide Whether the plugin is being activated network-wide.
  */
-require plugin_dir_path( __FILE__ ) . 'includes/class-microslider.php';
+function microslider_activate( $network_wide = false ) {
+	Microslider_Activator::activate( $network_wide );
+}
+register_activation_hook( __FILE__, 'microslider_activate' );
 
-
-function run_microslider() {
-
+/**
+ * Starts the plugin.
+ */
+function microslider_run() {
 	$plugin = new Microslider();
 	$plugin->run();
-
 }
-run_microslider();
+microslider_run();
